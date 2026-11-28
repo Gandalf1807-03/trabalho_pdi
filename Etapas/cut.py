@@ -3,7 +3,6 @@ import cv2 as cv
 import matplotlib.pyplot as plt
 import functions as fn
 
-
 # Imagens
 images_path = {
     'img': 'Imagens/Entrada/Figure2.png',
@@ -12,41 +11,24 @@ images_path = {
     'c': 'Imagens/Entrada/c2.png'
 }
 
-
-# Dicionários para armazenar os resultados
-binary = {}
-freq = {}
-images ={}
+images = {}
 
 for name, path in images_path.items():
-    image = cv.imread(path)
-    images[name] = image
+    images[name] = cv.imread(path)
 
-    if image is None:
-        raise FileNotFoundError(f'Imagem não encontrada: {path}')
+gray = cv.cvtColor(images['img'], cv.COLOR_BGR2GRAY)
 
-    gray = cv.cvtColor(image, cv.COLOR_BGR2GRAY)
+hist = cv.calcHist([gray], [0], None, [256], [0,256])
 
-    _, binary[name] = cv.threshold(gray, 240, 255, cv.THRESH_BINARY_INV)
+th = np.argsort(hist.ravel())[-2]
 
-    freq[name] = fn.freqRow(binary[name], 255)
+_, bin = cv.threshold(gray, th, 255, cv.THRESH_BINARY_INV)
 
-#encontra posição de corte
-cut_pos = {}
-n =  len(freq['img'])
-for name, _ in images.items():
-    m = len(freq[name])
-    
-    erros = [np.sum(np.abs(freq['img'][i:i+m] - freq[name]))
-              for i in range(n - m + 1)]
-    
-    cut_pos[name] = np.argmin(erros)
+n, labels, stats, centroids =  cv.connectedComponentsWithStats(bin, connectivity=8)
 
+ord = sorted(stats,key=lambda s:s[cv.CC_STAT_WIDTH], reverse=True)
 
-g1 = images['img'][0:cut_pos['a']]
-g2 = images['img'][cut_pos['a'] + len(freq['a']): cut_pos['b']]
-g3 = images['img'][cut_pos['b'] + len(freq['b']): cut_pos['c']]
-
-cv.imwrite('Imagens/Corte/g1.png', g1)
-cv.imwrite('Imagens/Corte/g2.png', g2)
-cv.imwrite('Imagens/Corte/g3.png', g3)
+for i in range(1, 4):
+    x,y,w,h,area = ord[i]
+    cv.imwrite(f'Imagens/Corte/g{i}.png',images['img'][y:y+h][x:x+w])
+    cv.waitKey(0)
