@@ -10,4 +10,4 @@ images_path = {
 
 for _,path in images_path.items():
     data = fn.detectRange(path)
-    print(data['text'])
+    print(data)

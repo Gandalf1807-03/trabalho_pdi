@@ -137,31 +137,44 @@ def saveAudio(path, signal, duration=0.5, fs=5000):
     abs = np.abs(audio)
     audio = audio/np.max(abs)
     wavfile.write(path, fs, np.int16(audio * 32767))
-    
-    
+
 def detectRange(path):
 
     img = cv.imread(path)
-    
-    h,_,_ = img.shape
+    h, _, _ = img.shape
 
-    strip = img[int(h * 0.9):, :, :]
+    # faixa inferior da imagem, onde ficam os rótulos do eixo de tempo
+    gray = cv.cvtColor(img[int(h * 0.9):, :, :], cv.COLOR_BGR2GRAY)
 
-    strip = cv.resize(strip, None, fx=0.5, fy=0.5, interpolation=cv.INTER_CUBIC)
+    # a imagem vem ampliada 3x com pixels "quadrados": desfaz a ampliação
+    gray = cv.resize(gray, None, fx=1/3, fy=1/3, interpolation=cv.INTER_AREA)
+    _, bin_img = cv.threshold(gray, 0, 255, cv.THRESH_BINARY_INV + cv.THRESH_OTSU)
 
-    gray = cv.cvtColor(strip, cv.COLOR_BGR2GRAY)
+    # apaga as linhas verticais (borda do gráfico), mais altas que um dígito
+    linhas = cv.morphologyEx(bin_img, cv.MORPH_OPEN, np.ones((9, 1), np.uint8))
+    bin_img = cv.subtract(bin_img, linhas)
+    gray[linhas > 0] = 255
 
-    _, bin = cv.threshold(gray, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU)
+    # recorta só a linha dos rótulos (último bloco de linhas com texto)
+    tem_texto = (bin_img > 0).sum(axis=1) > 0
+    fim = np.flatnonzero(tem_texto)[-1]
+    ini = fim
+    while ini > 0 and tem_texto[ini - 1]:
+        ini -= 1
+    faixa = gray[ini:fim + 1]
+
+    # amplia para o OCR e acrescenta uma margem branca
+    faixa = cv.resize(faixa, None, fx=4, fy=4, interpolation=cv.INTER_CUBIC)
+    faixa = cv.copyMakeBorder(faixa, 20, 20, 20, 20, cv.BORDER_CONSTANT, value=255)
 
     cfg = "--psm 11 -c tessedit_char_whitelist=0123456789."
-    data = pytesseract.image_to_data(bin, config=cfg, output_type=pytesseract.Output.DICT)
+    data = pytesseract.image_to_data(faixa, config=cfg, output_type=pytesseract.Output.DICT)
 
-    return data
-    # ticks = sorted(
-    #     (data["left"][i], float(t))
-    #     for i, t in enumerate(data["text"])
-    #     if re.fullmatch(r"\d\.\d{3}", t.strip())
-    # )
+    ticks = sorted(
+        (data["left"][i], float(t))
+        for i, t in enumerate(data["text"])
+        if re.fullmatch(r"\d\.\d{3}", t.strip())
+    )
 
-    # primeiro, ultimo = ticks[0][1], ticks[-1][1]
-    # return (primeiro, ultimo)
+    primeiro, ultimo = ticks[0][1], ticks[-1][1]
+    return (primeiro, ultimo)
